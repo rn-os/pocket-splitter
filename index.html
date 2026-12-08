@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pocket Splitter</title>
+<meta name="description" content="Split a song into instrumental and vocal tracks on your phone with Ultimate Vocal Remover's MDX-Net models. Nothing is uploaded.">
+<meta name="theme-color" content="#121314">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pocket Splitter">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* VOICE: a calm, exact studio tool; few words, big controls.
+   IDEA: a two-track tape deck: one input reel in, two labelled tracks out.
+   PICTURE: the working splitter itself, with a red record light while it runs.
+   COLOUR and TYPE: paper white / studio black, one record red; system fonts so it works offline.
+   LAYOUT: one column, file -> length -> split -> progress -> two tracks. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#121314);--panel:light-dark(#ffffff,#1c1d1f);--ink:light-dark(#141414,#ecebe7);--mute:light-dark(#5f5d58,#a3a19b);--line:light-dark(#dcd8cf,#303235);--rec:#e0332b;--recsoft:light-dark(#fbe3e1,#3a1c1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,sans-serif;overflow-x:clip}
+main{max-width:620px;margin:0 auto;padding:max(clamp(20px,4vw,44px),env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(48px,env(safe-area-inset-bottom)) max(5vw,16px,env(safe-area-inset-left))}
+a{color:inherit}
+.ready{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.ready a.btn{display:inline-flex;align-items:center;text-decoration:none}
+h1{font:800 clamp(32px,8vw,46px)/1.05 system-ui,-apple-system,sans-serif;margin:0 0 6px;text-wrap:balance;display:flex;align-items:center;gap:14px}
+.light{width:18px;height:18px;border-radius:50%;background:var(--line);flex:none;transition:background .3s}
+.light.on{background:var(--rec);box-shadow:0 0 0 6px var(--recsoft)}
+@media (prefers-reduced-motion:no-preference){.light.on{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 11px var(--recsoft)}}}
+.sub{color:var(--mute);margin:0 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.lbl{font:600 13px/1.3 system-ui,-apple-system,sans-serif;color:var(--mute);margin:0 0 10px}
+.pick{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.btn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 16px/1 system-ui,-apple-system,sans-serif;min-height:48px;padding:0 18px;border-radius:12px;cursor:pointer}
+.btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--rec);outline-offset:2px}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink);width:100%;font-size:18px;min-height:56px}
+.btn:disabled{opacity:.45;cursor:default}
+.fname{font-weight:600;overflow-wrap:anywhere}.fmeta{color:var(--mute);font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{appearance:none;border:0;background:transparent;color:var(--ink);font:600 15px/1.2 system-ui,-apple-system,sans-serif;min-height:44px;border-radius:9px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.hint{font-size:14px;color:var(--mute);margin:10px 0 0}
+.bar{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--line);overflow:hidden;margin:12px 0 8px}
+.bar>i{display:block;height:100%;width:0;background:var(--rec);transition:width .3s}
+.stage{font-weight:600}.nums{display:flex;justify-content:space-between;gap:10px;color:var(--mute);font-size:14px;white-space:nowrap;flex-wrap:wrap}
+.track{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line)}.track:first-of-type{border-top:0;padding-top:4px}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.tname{font:700 18px/1.2 system-ui,-apple-system,sans-serif}
+.saves{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.saves .btn{padding:0 14px}
+audio{width:100%}
+.err{background:var(--recsoft);border-color:var(--rec)}
+.small{font-size:14px;color:var(--mute)}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="light" id="light" aria-hidden="true"></span>Pocket Splitter</h1>
+  <p class="sub">UVR's MDX-Net models, running on this device. Your song never leaves it.</p>
+
+  <section class="card">
+    <p class="lbl">1. Song</p>
+    <div class="pick">
+      <label class="btn" for="file" style="display:inline-flex;align-items:center">Choose audio file</label>
+      <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac" class="vh">
+      <div><div class="fname" id="fname">No song picked</div><div class="fmeta" id="fmeta">MP3, M4A or WAV from Files</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <p class="lbl">2. Model</p>
+    <div class="seg" role="group" aria-label="Model">
+      <button id="mHq3" aria-pressed="true">Inst HQ 3</button>
+      <button id="mHq5" aria-pressed="false">Inst HQ 5</button>
+    </div>
+    <p class="hint" id="modelHint"></p>
+  </section>
+
+  <section class="card">
+    <p class="lbl">3. How much</p>
+    <div class="seg" role="group" aria-label="Length">
+      <button id="lenTest" aria-pressed="true">30-second test</button>
+      <button id="lenFull" aria-pressed="false">Whole song</button>
+    </div>
+    <p class="hint" id="lenHint">Splits 30 seconds from the middle of the song, so you can hear the quality fast.</p>
+  </section>
+
+  <button class="btn main" id="go" disabled>Split vocals</button>
+
+  <section class="card" id="prog" hidden style="margin-top:14px">
+    <div class="stage" id="stage">Starting</div>
+    <div class="bar"><i id="barfill"></i></div>
+    <div class="nums"><span id="count"></span><span id="eta"></span></div>
+    <p class="hint" id="engine"></p>
+    <button class="btn" id="stop" style="margin-top:10px">Stop</button>
+  </section>
+
+  <section class="card err" id="errbox" hidden><div id="errmsg"></div></section>
+
+  <section class="card" id="results" hidden>
+    <p class="lbl">4. Tracks</p>
+    <div class="track"><div class="trow"><span class="tname">Instrumental</span><span class="saves"><button class="btn" id="saveInst">Save MP3</button><button class="btn" id="wavInst">Save WAV</button></span></div><audio id="aInst" controls preload="metadata"></audio></div>
+    <div class="track"><div class="trow"><span class="tname">Vocals</span><span class="saves"><button class="btn" id="saveVoc">Save MP3</button><button class="btn" id="wavVoc">Save WAV</button></span></div><audio id="aVoc" controls preload="metadata"></audio></div>
+    <div class="ready" id="ready" hidden></div>
+    <p class="small" id="saveNote"></p>
+  </section>
+
+  <p class="small" id="offline">The first split with each model downloads it (59 to 67 MB), so use Wi-Fi. After that it works offline. Keep the screen on while it works; leaving the app can stop it.</p>
+  <p class="small">To install: in Safari tap Share, then Add to Home Screen.</p>
+  <p class="small">Models by the <a href="https://github.com/Anjok07/ultimatevocalremovergui">Ultimate Vocal Remover</a> team (Anjok07 and aufr33), MIT license. <a href="https://github.com/rn-os/pocket-splitter">Source</a>.</p>
+</main>
+
+<script src="dsp.js"></script>
+<script src="vendor/ort.min.js"></script>
+<script src="vendor/lame.min.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const SR = 44100;
+const MODELS = {
+  hq3: { name: 'Inst HQ 3', parts: ['models/inst-hq-3.part0.bin', 'models/inst-hq-3.part1.bin'], bytes: 66759214, nfft: 6144, dimF: 3072, comp: 1.022, hint: 'UVR-MDX-NET-Inst_HQ_3. 67 MB, downloaded once.' },
+  hq5: { name: 'Inst HQ 5', parts: ['models/inst-hq-5.part0.bin', 'models/inst-hq-5.part1.bin'], bytes: 59074342, nfft: 5120, dimF: 2560, comp: 1.01, hint: 'UVR-MDX-NET-Inst_HQ_5, UVR\u2019s newer instrumental model. 59 MB, a little slower.' }
+};
+let file = null, full = false, session = null, sessionKey = '', modelKey = 'hq3', engine = '', stopFlag = false, busy = false, result = null, wakeLock = null;
+
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+const setText = (id, t) => { $(id).textContent = t; };
+const tick = () => new Promise((r) => setTimeout(r, 30));
+
+function setLen(f) {
+  full = f;
+  $('lenTest').setAttribute('aria-pressed', String(!f));
+  $('lenFull').setAttribute('aria-pressed', String(f));
+  setText('lenHint', f ? 'Splits the whole song. On a phone this can take several minutes per song.' : 'Splits 30 seconds from the middle of the song, so you can hear the quality fast.');
+}
+function setModel(k) {
+  if (busy) return;
+  modelKey = k;
+  $('mHq3').setAttribute('aria-pressed', String(k === 'hq3'));
+  $('mHq5').setAttribute('aria-pressed', String(k === 'hq5'));
+  setText('modelHint', MODELS[k].hint);
+}
+$('mHq3').addEventListener('click', () => setModel('hq3'));
+$('mHq5').addEventListener('click', () => setModel('hq5'));
+setModel('hq3');
+$('lenTest').addEventListener('click', () => setLen(false));
+$('lenFull').addEventListener('click', () => setLen(true));
+
+$('file').addEventListener('change', (e) => {
+  file = e.target.files && e.target.files[0] || null;
+  setText('fname', file ? file.name : 'No song picked');
+  setText('fmeta', file ? (file.size / 1048576).toFixed(1) + ' MB' : 'MP3, M4A or WAV from Files');
+  $('go').disabled = !file || busy;
+});
+
+function showError(msg) { $('errbox').hidden = false; setText('errmsg', msg); }
+
+async function loadModelBytes(m, onP) {
+  const all = new Uint8Array(m.bytes); let off = 0;
+  for (const p of m.parts) {
+    const res = await fetch(p);
+    if (!res.ok) throw new Error('Could not load the model (' + res.status + '). If you are offline, connect once to download it.');
+    const rd = res.body.getReader();
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      if (off + value.length > m.bytes) throw new Error('The model download was the wrong size. Try again.');
+      all.set(value, off); off += value.length; onP(off / m.bytes);
+    }
+  }
+  if (off !== m.bytes) throw new Error('The model download was incomplete. Try again.');
+  return all;
+}
+
+async function makeSession(bytes, preferGpu) {
+  ort.env.wasm.wasmPaths = new URL('./vendor/', document.baseURI).href;
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
+  if (preferGpu && navigator.gpu) {
+    try { const s = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] }); engine = 'GPU'; return s; } catch (e) { console.warn('webgpu failed', e); }
+  }
+  const s = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] }); engine = 'CPU'; return s;
+}
+
+async function decode(f) {
+  const buf = await f.arrayBuffer();
+  const ctx = new OfflineAudioContext(2, SR, SR);
+  const ab = await new Promise((res, rej) => { const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
+  const L = ab.getChannelData(0), R = ab.numberOfChannels > 1 ? ab.getChannelData(1) : L;
+  return [L, R];
+}
+
+function toWav(ch) {
+  const n = ch[0].length, b = new ArrayBuffer(44 + n * 4), v = new DataView(b);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, SR, true); v.setUint32(28, SR * 4, true);
+  v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 4, true);
+  const out = new Int16Array(b, 44);
+  for (let i = 0; i < n; i++) {
+    out[2 * i] = Math.max(-1, Math.min(1, ch[0][i])) * 32767;
+    out[2 * i + 1] = Math.max(-1, Math.min(1, ch[1][i])) * 32767;
+  }
+  return new Blob([b], { type: 'audio/wav' });
+}
+
+async function toMp3(ch, onP) {
+  const enc = new lamejs.Mp3Encoder(2, SR, 256), n = ch[0].length, parts = [], B = 1152 * 40;
+  const l16 = new Int16Array(B), r16 = new Int16Array(B);
+  for (let i = 0; i < n; i += B) {
+    const m = Math.min(B, n - i);
+    for (let j = 0; j < m; j++) { l16[j] = Math.max(-1, Math.min(1, ch[0][i + j])) * 32767; r16[j] = Math.max(-1, Math.min(1, ch[1][i + j])) * 32767; }
+    const d = enc.encodeBuffer(l16.subarray(0, m), r16.subarray(0, m));
+    if (d.length) parts.push(new Uint8Array(d));
+    onP(i / n); await tick();
+  }
+  const d = enc.flush(); if (d.length) parts.push(new Uint8Array(d));
+  return new Blob(parts, { type: 'audio/mpeg' });
+}
+
+async function run() {
+  busy = true; stopFlag = false; result = null;
+  $('go').disabled = true; $('errbox').hidden = true; $('results').hidden = true; $('prog').hidden = false; $('stop').hidden = false;
+  $('light').classList.add('on'); $('barfill').style.width = '0%'; setText('count', ''); setText('eta', ''); setText('engine', '');
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
+  try {
+    setText('stage', 'Reading the song');
+    let mix = await decode(file);
+    const dur = mix[0].length / SR;
+    if (!full) {
+      const len = Math.min(30, dur), start = dur > 75 ? 30 : Math.max(0, (dur - len) / 2);
+      const a = Math.floor(start * SR), b = a + Math.floor(len * SR);
+      mix = [mix[0].slice(a, b), mix[1].slice(a, b)];
+    }
+    let bytes = null;
+    const model = MODELS[modelKey], MDX = window.MDX.create(model), mb = Math.round(model.bytes / 1e6);
+    if (session && sessionKey !== modelKey) { try { await session.release(); } catch (e) {} session = null; }
+    if (!session) {
+      setText('stage', 'Loading ' + model.name);
+      bytes = await loadModelBytes(model, (p) => { $('barfill').style.width = (p * 100).toFixed(1) + '%'; setText('count', Math.round(p * mb) + ' of ' + mb + ' MB'); });
+      setText('stage', 'Starting the model'); setText('count', ''); await tick();
+      session = await makeSession(bytes, true); sessionKey = modelKey;
+    }
+    const inName = session.inputNames[0], outName = session.outputNames[0];
+    setText('engine', model.name + ', running on the ' + engine + '.');
+    const total = MDX.chunksFor(mix[0].length);
+    const t0 = performance.now(); let first = true;
+    const runModel = async (spec) => {
+      const t = new ort.Tensor('float32', spec, [1, 4, MDX.DIMF, MDX.DIMT]);
+      let out;
+      try { out = (await session.run({ [inName]: t }))[outName].data; } catch (e) { if (!first || engine !== 'GPU') throw e; out = null; }
+      if (first && engine === 'GPU' && (!out || !Number.isFinite(out[1000]) || !Number.isFinite(out[out.length - 7]))) {
+        setText('stage', 'GPU failed, switching to the CPU'); await tick();
+        try { session.release && await session.release(); } catch (e) {}
+        session = await makeSession(bytes || await loadModelBytes(model, () => {}), false);
+        setText('engine', model.name + ', running on the CPU.');
+        out = (await session.run({ [inName]: new ort.Tensor('float32', spec, [1, 4, MDX.DIMF, MDX.DIMT]) }))[outName].data;
+      }
+      first = false; bytes = null;
+      return out;
+    };
+    setText('stage', 'Splitting'); setText('count', 'Part 0 of ' + total);
+    const inst = await MDX.demix(mix, runModel, async (d, n) => {
+      const el = (performance.now() - t0) / 1000;
+      $('barfill').style.width = (d / n * 100).toFixed(1) + '%';
+      setText('count', 'Part ' + d + ' of ' + n + ' · ' + fmtTime(el));
+      setText('eta', 'About ' + fmtTime(el / d * (n - d)) + ' left');
+      await tick();
+    }, () => stopFlag);
+    const voc = [new Float32Array(mix[0].length), new Float32Array(mix[0].length)];
+    for (let c = 0; c < 2; c++) for (let i = 0; i < voc[c].length; i++) voc[c][i] = mix[c][i] - inst[c][i] * model.comp;
+    result = { inst, voc, base: (file.name.replace(/\.[^.]+$/, '') || 'song') + ' ' + model.name.replace('Inst ', '') + (full ? '' : ' (test)') };
+    const secs = (performance.now() - t0) / 1000;
+    setText('stage', 'Done in ' + fmtTime(secs)); setText('eta', ''); $('stop').hidden = true;
+    result.instWav = toWav(inst); result.vocWav = toWav(voc);
+    $('aInst').src = URL.createObjectURL(result.instWav);
+    $('aVoc').src = URL.createObjectURL(result.vocWav);
+    setText('saveNote', ''); $('ready').hidden = true;
+    $('results').hidden = false;
+  } catch (e) {
+    console.error(e);
+    if (e && e.message === 'stopped') { setText('stage', 'Stopped'); setText('eta', ''); }
+    else { $('prog').hidden = true; showError('That didn’t work: ' + (e && e.message ? e.message : String(e)) + ' If it ran out of memory, try the 30-second test or a shorter song.'); }
+  } finally {
+    busy = false; $('go').disabled = !file; $('light').classList.remove('on'); $('stop').hidden = true;
+    try { wakeLock && await wakeLock.release(); } catch (e) {}
+  }
+}
+
+$('go').addEventListener('click', () => { if (file && !busy) run(); });
+$('stop').addEventListener('click', () => { stopFlag = true; setText('stage', 'Stopping after this part'); });
+
+// Saving: hand the finished file to a tap-to-save link, plus the share sheet where the browser has one
+// (on iPhone, Share > Save to Files).
+let readyUrl = null;
+function offer(blob, name) {
+  const box = $('ready'); box.textContent = '';
+  if (readyUrl) URL.revokeObjectURL(readyUrl);
+  readyUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.className = 'btn'; a.href = readyUrl; a.download = name; a.textContent = 'Download';
+  box.appendChild(a);
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Share or save to Files';
+    b.addEventListener('click', async () => { try { await navigator.share({ files: [file] }); } catch (e) { if (e && e.name !== 'AbortError') setText('saveNote', 'Couldn\u2019t share: ' + e.message); } });
+    box.appendChild(b);
+  }
+  box.hidden = false;
+  setText('saveNote', name + ' is ready (' + (blob.size / 1048576).toFixed(1) + ' MB).');
+}
+async function save(kind) {
+  if (!result) return;
+  const btn = $(kind === 'inst' ? 'saveInst' : 'saveVoc');
+  const name = result.base + ' - ' + (kind === 'inst' ? 'Instrumental' : 'Vocals') + '.mp3';
+  btn.disabled = true; $('ready').hidden = true;
+  try { offer(await toMp3(result[kind], (p) => setText('saveNote', 'Making the MP3: ' + Math.round(p * 100) + '%')), name); }
+  catch (e) { setText('saveNote', 'Couldn\u2019t make the MP3: ' + (e && e.message ? e.message : String(e))); }
+  finally { btn.disabled = false; }
+}
+function saveWav(kind) {
+  if (!result) return;
+  offer(kind === 'inst' ? result.instWav : result.vocWav, result.base + ' - ' + (kind === 'inst' ? 'Instrumental' : 'Vocals') + '.wav');
+}
+$('wavInst').addEventListener('click', () => saveWav('inst'));
+$('wavVoc').addEventListener('click', () => saveWav('voc'));
+$('saveInst').addEventListener('click', () => save('inst'));
+$('saveVoc').addEventListener('click', () => save('voc'));
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
